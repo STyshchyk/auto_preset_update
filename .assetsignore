@@ -14,3 +14,7 @@ vercel.json
 netlify.toml
 wrangler.jsonc
 .gitignore
+node_modules
+package.json
+package-lock.json
+.wrangler
