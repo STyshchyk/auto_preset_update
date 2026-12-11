@@ -1,0 +1,16 @@
+.git
+.github
+.agents
+.idea
+.netlify
+docs
+AGENTS.md
+PROJECT_MAP.md
+PROJECT_STATUS.md
+NEXT_STEPS.md
+README.md
+skills-lock.json
+vercel.json
+netlify.toml
+wrangler.jsonc
+.gitignore

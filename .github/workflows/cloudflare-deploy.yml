@@ -1,4 +1,4 @@
-name: Deploy to Vercel
+name: Deploy to Cloudflare Workers
 
 on:
   push:
@@ -6,17 +6,12 @@ on:
       - main
       - develop
 
-env:
-  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
 permissions:
   contents: write
 
 jobs:
   deploy-production:
-    name: Deploy to Vercel (Production)
+    name: Deploy to Cloudflare Workers (Production)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -42,34 +37,23 @@ jobs:
             git push origin main
           fi
 
-      - name: Install Vercel CLI
-        run: npm install --global vercel@latest
-
-      - name: Pull Vercel Environment Information
-        run: vercel pull --yes --environment=production
-
-      - name: Build Project Artifacts
-        run: vercel build --prod
-
-      - name: Deploy Project Artifacts to Vercel
-        run: vercel deploy --prebuilt --prod
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   deploy-preview:
-    name: Deploy to Vercel (Preview - develop)
+    name: Deploy to Cloudflare Workers (Preview - develop)
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Vercel CLI
-        run: npm install --global vercel@latest
-
-      - name: Pull Vercel Environment Information
-        run: vercel pull --yes --environment=preview
-
-      - name: Build Project Artifacts
-        run: vercel build
-
-      - name: Deploy Project Artifacts to Vercel
-        run: vercel deploy --prebuilt
+      - name: Upload preview version to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: versions upload
