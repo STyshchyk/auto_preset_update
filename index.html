@@ -275,8 +275,8 @@ defaults nosave
 
 board_name SPEDIXF722
 manufacturer_id SPDX
-mcu_id 0023003e3036510834323839
-signature
+mcu_id 002e00285147500720303142
+signature 
 
 # name: T-System 15
 
@@ -349,8 +349,11 @@ vtxtable powervalues 25 400 800 1500 3000 0
 vtxtable powerlabels 25 400 800 1.5 3.0 0MW
 
 # rxfail
+rxfail 0 h
+rxfail 1 h
+rxfail 2 h
 rxfail 3 h
-rxfail 5 s 1000
+rxfail 5 h
 
 # master
 set gyro_lpf1_type = PT2
@@ -363,8 +366,9 @@ set gyro_lpf1_dyn_min_hz = 0
 set gyro_lpf1_dyn_max_hz = 150
 set acc_trim_pitch = -2
 set acc_calibration = 14,-15,22,1
+set blackbox_device = NONE
 set dshot_idle_value = 250
-set failsafe_delay = 30
+set failsafe_delay = 200
 set failsafe_throttle = 1280
 set vbat_min_cell_voltage = 260
 set vbat_warning_cell_voltage = 300
@@ -387,7 +391,7 @@ set osd_ah_pos = 110
 set osd_current_pos = 6432
 set osd_mah_drawn_pos = 6529
 set osd_motor_diag_pos = 377
-set osd_craft_name_pos = 6187
+set osd_craft_name_pos = 6186
 set osd_pilot_name_pos = 8353
 set osd_gps_speed_pos = 249
 set osd_gps_lon_pos = 17
@@ -396,8 +400,8 @@ set osd_gps_sats_pos = 58
 set osd_home_dir_pos = 72
 set osd_home_dist_pos = 121
 set osd_flight_dist_pos = 344
-set osd_compass_bar_pos = 6156
-set osd_altitude_pos = 6551
+set osd_compass_bar_pos = 6155
+set osd_altitude_pos = 6519
 set osd_warnings_pos = 6538
 set osd_avg_cell_voltage_pos = 6465
 set osd_pit_ang_pos = 161
