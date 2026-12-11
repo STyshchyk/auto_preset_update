@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "drone-setup-station",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "."
+  },
+  "routes": [
+    { "pattern": "bf15.t-system.men", "custom_domain": true },
+    { "pattern": "bf13.t-system.men", "custom_domain": true }
+  ]
+}

@@ -28,6 +28,7 @@ import { runFullDroneSequence } from './core/pipeline.js';
 import { renderStatsWidget, resetDailyStats } from './utils/stats.js';
 import { initMotorControls, updateMotorUi } from './motors/test.js';
 import { initVersionBadge } from './core/version.js';
+import { initPresetProfile } from './betaflight/presets.js';
 
 // Expose closeModal globally for modal HTML onclick handler
 window.closeModal = closeModal;
@@ -154,6 +155,7 @@ if (faqModal) {
 // --- STATS INITIALIZATION ---
 renderStatsWidget();
 initVersionBadge();
+initPresetProfile();
 if (btnResetDailyStats) {
     btnResetDailyStats.addEventListener('click', () => {
         if (window.confirm('Скинути статистику за сьогодні?')) {
