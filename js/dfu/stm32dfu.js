@@ -153,7 +153,7 @@ export async function flashStm32Dfu(device, parsedHex, options = {}) {
     const {
         onProgress = () => {},
         log = () => {},
-        transferSize = 1024,
+        transferSize = 2048,
         interfaceNumber = 0
     } = options;
 
@@ -186,11 +186,17 @@ export async function flashStm32Dfu(device, parsedHex, options = {}) {
         let bytesWritten = 0;
         for (const block of parsedHex.blocks) {
             let offset = 0;
+            let blockNum = 2;
+            await setAddressPointer(device, interfaceNumber, block.address);
             while (offset < block.data.length) {
+                if (blockNum > 0xffff) {
+                    await setAddressPointer(device, interfaceNumber, block.address + offset);
+                    blockNum = 2;
+                }
                 const chunk = block.data.subarray(offset, offset + transferSize);
-                await setAddressPointer(device, interfaceNumber, block.address + offset);
-                await dfuControlOut(device, interfaceNumber, DFU_DNLOAD, 2, chunk);
+                await dfuControlOut(device, interfaceNumber, DFU_DNLOAD, blockNum, chunk);
                 await pollUntilState(device, interfaceNumber, [STATE_DFU_DNLOAD_IDLE, STATE_DFU_IDLE]);
+                blockNum += 1;
                 offset += chunk.length;
                 bytesWritten += chunk.length;
                 const percent = Math.round((bytesWritten / parsedHex.bytesTotal) * 100);
@@ -211,21 +217,29 @@ export async function flashStm32Dfu(device, parsedHex, options = {}) {
         let bytesVerified = 0;
         for (const block of parsedHex.blocks) {
             let offset = 0;
-            while (offset < block.data.length) {
-                const expectedChunk = block.data.subarray(offset, offset + transferSize);
-                await setAddressPointer(device, interfaceNumber, block.address + offset);
-                await dfuControlOut(device, interfaceNumber, DFU_ABORT, 0);
-                await pollUntilState(device, interfaceNumber, STATE_DFU_IDLE, 5000);
+            let blockNum = 2;
+            await setAddressPointer(device, interfaceNumber, block.address);
+            await dfuControlOut(device, interfaceNumber, DFU_ABORT, 0);
+            await pollUntilState(device, interfaceNumber, STATE_DFU_IDLE, 5000);
 
+            while (offset < block.data.length) {
+                if (blockNum > 0xffff) {
+                    await dfuControlOut(device, interfaceNumber, DFU_ABORT, 0);
+                    await pollUntilState(device, interfaceNumber, STATE_DFU_IDLE, 5000);
+                    await setAddressPointer(device, interfaceNumber, block.address + offset);
+                    await dfuControlOut(device, interfaceNumber, DFU_ABORT, 0);
+                    await pollUntilState(device, interfaceNumber, STATE_DFU_IDLE, 5000);
+                    blockNum = 2;
+                }
+                const expectedChunk = block.data.subarray(offset, offset + transferSize);
                 const actualChunk = await dfuControlIn(
                     device,
                     interfaceNumber,
                     DFU_UPLOAD,
-                    2,
+                    blockNum,
                     expectedChunk.length
                 );
-                await dfuControlOut(device, interfaceNumber, DFU_ABORT, 0);
-                await pollUntilState(device, interfaceNumber, STATE_DFU_IDLE, 5000);
+                blockNum += 1;
 
                 if (actualChunk.length !== expectedChunk.length) {
                     throw new Error(
@@ -251,6 +265,9 @@ export async function flashStm32Dfu(device, parsedHex, options = {}) {
                     bytesTotal: parsedHex.bytesTotal
                 });
             }
+
+            await dfuControlOut(device, interfaceNumber, DFU_ABORT, 0);
+            await pollUntilState(device, interfaceNumber, STATE_DFU_IDLE, 5000);
         }
 
         // 4. DFU Leave (Reboot back to Betaflight)
