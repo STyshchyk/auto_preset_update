@@ -3,7 +3,7 @@ name: Deploy to Cloudflare Workers
 on:
   push:
     branches:
-      - main
+      - staging
       - develop
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   deploy-production:
     name: Deploy to Cloudflare Workers (Production)
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -34,7 +34,7 @@ jobs:
           git add js/core/version.js
           if ! git diff --staged --quiet; then
             git commit -m "chore(release): bump version to $VERSION ($BUILD_DATE) [skip ci]"
-            git push origin main
+            git push origin staging
           fi
 
       - name: Deploy to Cloudflare Workers
