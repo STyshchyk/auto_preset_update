@@ -31,12 +31,12 @@ export async function runFullDroneSequence() {
     try {
         // --- STEP 0: FIRMWARE FLASH (WEBUSB DFU) ---
         const tDfuStart = performance.now();
-        setProgressionStep(0, 'working', 'Очікування підтвердження та DFU...');
+        setProgressionStep(0, 'working', 'Очікування DFU...');
         setProgressionBanner('working', 'Крок 0: Прошивка FC (DFU)...', 'Підготовка до запису базової прошивки Betaflight.');
         log('\n=== [АВТО-КОНВЕЄР] ЕТАП 0: ПРОШИВКА FC (WEBUSB DFU) ===');
 
         await flashFcFirmware({
-            requireNoBatteryConfirm: true,
+            requireNoBatteryConfirm: false,
             requirePostBatteryConnect: true,
             onProgress: (info) => {
                 if (info.phase === 'erase') {

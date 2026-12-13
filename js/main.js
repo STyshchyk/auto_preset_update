@@ -190,7 +190,7 @@ if (btnRebootDfu) {
 }
 if (btnFlashFirmware) {
     btnFlashFirmware.addEventListener('click', () => {
-        flashFcFirmware({ requireNoBatteryConfirm: true, requirePostBatteryConnect: false })
+        flashFcFirmware({ requireNoBatteryConfirm: false, requirePostBatteryConnect: false })
             .catch((err) => log(`[DFU] Помилка прошивки: ${err.message}`, 'error'));
     });
 }
@@ -203,7 +203,7 @@ if (btnSelectHexFile && fileHexInput) {
             const hexText = await file.text();
             await flashFcFirmware({
                 hexText,
-                requireNoBatteryConfirm: true,
+                requireNoBatteryConfirm: false,
                 requirePostBatteryConnect: false
             });
         } catch (err) {
