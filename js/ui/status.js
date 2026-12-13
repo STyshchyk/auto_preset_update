@@ -212,7 +212,26 @@ export function resetFcSubSteps() {
     setFcSubStep('verify', 'pending');
 }
 
+export function setDfuProgress(phase, percent = 0, label = '') {
+    const bar = document.getElementById('dfuProgressBar');
+    const text = document.getElementById('dfuProgressText');
+    if (bar) {
+        const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+        bar.style.width = `${clamped}%`;
+        bar.classList.toggle('fail', phase === 'fail');
+    }
+    if (text && label) {
+        text.textContent = label;
+    }
+}
+
+export function resetDfuProgress() {
+    setDfuProgress('idle', 0, 'Готовий до прошивки (.hex)');
+}
+
 export function resetAllStepStatuses() {
+    setStepStatus(0, 'awaiting');
+    resetDfuProgress();
     setStepStatus(1, 'awaiting');
     setStepStatus(2, 'awaiting');
     setStepStatus(3, 'awaiting');

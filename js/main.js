@@ -25,6 +25,7 @@ import { backupAllEscs, triggerRestoreFileSelect, handleRestoreFileChange, expor
 import { applyEscPreset } from './blheli/preset.js';
 import { connectEscSession, disconnectEscSession } from './blheli/session.js';
 import { runFullDroneSequence } from './core/pipeline.js';
+import { flashFcFirmware, rebootFcToDfu } from './dfu/flasher.js';
 import { renderStatsWidget, resetDailyStats } from './utils/stats.js';
 import { initMotorControls, updateMotorUi } from './motors/test.js';
 import { initVersionBadge } from './core/version.js';
@@ -52,6 +53,10 @@ if (!('serial' in navigator)) {
 }
 
 // DOM Elements
+const btnRebootDfu        = document.getElementById('btnRebootDfu');
+const btnFlashFirmware    = document.getElementById('btnFlashFirmware');
+const btnSelectHexFile    = document.getElementById('btnSelectHexFile');
+const fileHexInput        = document.getElementById('fileHexInput');
 const btnFlashFC          = document.getElementById('btnFlashFC');
 const btnComparePreset    = document.getElementById('btnComparePreset');
 const btnExportNewHwDump   = document.getElementById('btnExportNewHwDump');
@@ -178,6 +183,36 @@ initSerialEvents(log, () => {
 });
 
 // --- STEP 1: BETAFLIGHT CLI PRESET FLASHER ---
+if (btnRebootDfu) {
+    btnRebootDfu.addEventListener('click', () => {
+        rebootFcToDfu().catch((err) => log(`[DFU] Помилка переходу в DFU: ${err.message}`, 'error'));
+    });
+}
+if (btnFlashFirmware) {
+    btnFlashFirmware.addEventListener('click', () => {
+        flashFcFirmware({ requireNoBatteryConfirm: true, requirePostBatteryConnect: false })
+            .catch((err) => log(`[DFU] Помилка прошивки: ${err.message}`, 'error'));
+    });
+}
+if (btnSelectHexFile && fileHexInput) {
+    btnSelectHexFile.addEventListener('click', () => fileHexInput.click());
+    fileHexInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+            const hexText = await file.text();
+            await flashFcFirmware({
+                hexText,
+                requireNoBatteryConfirm: true,
+                requirePostBatteryConnect: false
+            });
+        } catch (err) {
+            log(`[DFU] Помилка прошивки (${file.name}): ${err.message}`, 'error');
+        } finally {
+            fileHexInput.value = '';
+        }
+    });
+}
 if (btnFlashFC) {
     btnFlashFC.addEventListener('click', () => {
         ensureInstructionsAcknowledged(flashBetaflightPreset);

@@ -12,6 +12,7 @@ export const MSP_FC_VARIANT       = 2;
 export const MSP_FC_VERSION       = 3;
 export const MSP_BOARD_INFO       = 4;
 export const MSP_BUILD_INFO       = 5;
+export const MSP_ANALOG           = 110;
 export const MSP_MOTOR_CONFIG     = 131;
 export const MSP_SET_MOTOR        = 214;
 export const MSP_SET_PASSTHROUGH  = 245;
@@ -295,4 +296,65 @@ export async function sendDshotProgCommand(port, escIndex, dshotCmds, maxRetries
     }
 
     throw new Error(`Не отримано підтвердження (ACK) від FC для команди DShot (${lastReason}).`);
+}
+
+/**
+ * Reads battery voltage (Volts) from Flight Controller via MSP_ANALOG (110).
+ * Returns null if port is unavailable or response times out.
+ *
+ * @param {SerialPort} port
+ * @param {number} [timeoutMs=400]
+ * @returns {Promise<number|null>}
+ */
+export async function readBatteryVoltage(port, timeoutMs = 400) {
+    if (!port) return null;
+    if (!port.readable || !port.writable) {
+        await port.open({ baudRate: 115200 });
+    }
+    if (port.writable.locked || port.readable.locked) {
+        return null;
+    }
+
+    const writer = port.writable.getWriter();
+    try {
+        await sendMsp(writer, MSP_ANALOG, []);
+    } finally {
+        writer.releaseLock();
+    }
+
+    const reader = port.readable.getReader();
+    try {
+        const rxBuf = [];
+        const deadline = performance.now() + timeoutMs;
+
+        while (performance.now() < deadline) {
+            const remainingMs = Math.max(10, Math.ceil(deadline - performance.now()));
+            const res = await Promise.race([
+                reader.read(),
+                new Promise((resolve) => setTimeout(() => resolve({ value: null, done: true }), remainingMs))
+            ]).catch(() => ({ value: null, done: true }));
+
+            if (res.done || !res.value || res.value.length === 0) break;
+            for (let i = 0; i < res.value.length; i++) {
+                rxBuf.push(res.value[i]);
+            }
+
+            // Look for $M> [size] [110] [vbat_0.1V ...]
+            for (let i = 0; i <= rxBuf.length - 6; i++) {
+                if (rxBuf[i] === 0x24 && rxBuf[i + 1] === 0x4d && rxBuf[i + 2] === 0x3e) {
+                    const size = rxBuf[i + 3];
+                    const cmd = rxBuf[i + 4];
+                    if (cmd === MSP_ANALOG && size >= 1 && rxBuf.length >= i + 5 + size) {
+                        return rxBuf[i + 5] / 10;
+                    }
+                }
+            }
+        }
+        return null;
+    } finally {
+        try {
+            await reader.cancel();
+        } catch (_) {}
+        reader.releaseLock();
+    }
 }

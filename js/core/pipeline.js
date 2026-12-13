@@ -9,6 +9,7 @@ import { delay } from '../utils/bytes.js';
 import { state } from '../core/state.js';
 import { log, setLogDeviceId } from '../ui/log.js';
 import { flashBetaflightPreset } from '../betaflight/preset.js';
+import { flashFcFirmware } from '../dfu/flasher.js';
 import { applyEscPreset } from '../blheli/preset.js';
 import { setProgressionStep, setProgressionBanner, resetProgression } from '../ui/progression.js';
 import { recordDeviceResult } from '../utils/stats.js';
@@ -28,6 +29,31 @@ export async function runFullDroneSequence() {
     let capturedDeviceId = null;
 
     try {
+        // --- STEP 0: FIRMWARE FLASH (WEBUSB DFU) ---
+        const tDfuStart = performance.now();
+        setProgressionStep(0, 'working', 'Очікування підтвердження та DFU...');
+        setProgressionBanner('working', 'Крок 0: Прошивка FC (DFU)...', 'Підготовка до запису базової прошивки Betaflight.');
+        log('\n=== [АВТО-КОНВЕЄР] ЕТАП 0: ПРОШИВКА FC (WEBUSB DFU) ===');
+
+        await flashFcFirmware({
+            requireNoBatteryConfirm: true,
+            requirePostBatteryConnect: true,
+            onProgress: (info) => {
+                if (info.phase === 'erase') {
+                    setProgressionStep(0, 'working', 'Очищення пам\'яті (Full Chip Erase)...');
+                } else if (info.phase === 'write') {
+                    setProgressionStep(0, 'working', `Запис прошивки: ${info.percent}%`);
+                } else if (info.phase === 'verify') {
+                    setProgressionStep(0, 'working', `Перевірка (Readback): ${info.percent}%`);
+                } else if (info.phase === 'leave') {
+                    setProgressionStep(0, 'working', 'Перезавантаження FC у Betaflight...');
+                }
+            }
+        });
+
+        const durDfu = ((performance.now() - tDfuStart) / 1000).toFixed(1);
+        setProgressionStep(0, 'success', 'Прошивку FC записано та перевірено', durDfu);
+
         // --- STEP 1: BETAFLIGHT FC PRESET FLASHING ---
         const t0 = performance.now();
         setProgressionStep(1, 'working', 'Підключення та зчитування UID...');
@@ -154,8 +180,11 @@ export async function runFullDroneSequence() {
         setProgressionBanner('fail', 'ЗБІЙ ПРОШИВКИ ДРОНА', errMsg);
 
         // Mark corresponding progression steps as failed
+        const stepStatus0 = document.getElementById('stepStatus0');
         const stepStatus1 = document.getElementById('stepStatus1');
-        if (stepStatus1 && stepStatus1.classList.contains('fail')) {
+        if (stepStatus0 && stepStatus0.classList.contains('fail')) {
+            setProgressionStep(0, 'fail', 'Збій DFU');
+        } else if (stepStatus1 && stepStatus1.classList.contains('fail')) {
             setProgressionStep(1, 'fail', 'Збій FC');
             setProgressionStep(2, 'fail', 'Не записано');
         } else {

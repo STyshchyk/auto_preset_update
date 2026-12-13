@@ -243,6 +243,34 @@
         </div>
 
     <!-- BLOCK 1: Betaflight CLI Flasher -->
+    <!-- STEP 0: FC FIRMWARE FLASH (DFU) -->
+    <div class="step-card" id="cardStep0">
+        <div class="step-header">
+            <div>
+                <div class="step-title">Крок 0: Прошивка FC (WebUSB DFU)</div>
+                <div class="step-desc">Повне стирання та запис базової прошивки Betaflight 4.5.1 (.hex)</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span class="status-pill awaiting step-status" id="stepStatus0">⏳ Очікування</span>
+            </div>
+        </div>
+        <div class="dfu-progress-wrap" id="dfuProgressWrap">
+            <div class="dfu-progress-track">
+                <div class="dfu-progress-bar" id="dfuProgressBar" style="width: 0%;"></div>
+            </div>
+            <div class="dfu-progress-text" id="dfuProgressText">Готовий до прошивки (.hex)</div>
+        </div>
+        <div class="controls-toolbar expert-only">
+            <div class="controls-group">
+                <span class="group-label">⚡ DFU Прошивка</span>
+                <button class="btn-secondary" id="btnRebootDfu" title="Перевести FC у режим DFU через CLI (bl)">🔄 Вхід в DFU (bl)</button>
+                <button class="btn-primary" id="btnFlashFirmware" title="Прошити стандартний .hex файл через WebUSB DFU">🔥 Прошити FC (.hex)</button>
+                <button class="btn-secondary" id="btnSelectHexFile" title="Обрати власний .hex файл з диска">📁 Обрати .hex</button>
+                <input type="file" id="fileHexInput" accept=".hex" style="display:none;" />
+            </div>
+        </div>
+    </div>
+
     <div class="step-card" id="cardStep1">
         <div class="step-header">
             <div class="step-title">
@@ -602,6 +630,14 @@ save
 
                 <!-- 4 Steps Progression Timeline -->
                 <div class="prog-steps-list">
+                    <div class="prog-step awaiting" id="progStep0">
+                        <div class="step-icon">⏳</div>
+                        <div class="step-content">
+                            <div class="step-title">0. Прошивка FC (DFU)</div>
+                            <div class="step-subtitle">Запис .hex через WebUSB DFU</div>
+                        </div>
+                        <div class="step-time" id="progTimeStep0"></div>
+                    </div>
                     <div class="prog-step awaiting" id="progStep1">
                         <div class="step-icon">⏳</div>
                         <div class="step-content">
@@ -713,6 +749,18 @@ save
 </div>
 
 <!-- Auto-fading / Error Modal -->
+<div id="step0Modal" class="modal" role="dialog" aria-modal="true">
+    <div id="step0ModalBox" class="modal-box warning">
+        <div id="step0ModalTitle" class="modal-title"></div>
+        <div id="step0ModalMsg" class="modal-msg"></div>
+        <div id="step0ModalLiveStatus" class="step0-live-status" style="display:none;"></div>
+        <div class="modal-actions" style="display:flex; gap:10px; justify-content:center; margin-top:16px;">
+            <button id="step0ModalCancelBtn" class="btn-secondary">Скасувати</button>
+            <button id="step0ModalConfirmBtn" class="btn-primary">Підтвердити</button>
+        </div>
+    </div>
+</div>
+
 <div id="statusModal" class="modal" role="dialog" aria-modal="true">
     <div id="modalBox" class="modal-box">
         <h3 id="modalTitle">Статус</h3>
