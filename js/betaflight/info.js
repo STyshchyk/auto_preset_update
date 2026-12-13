@@ -66,7 +66,9 @@ export function parseFcDetails(versionText = '', statusText = '') {
         const rawVolts = (parseInt(voltMatch[1], 10) / 100).toFixed(2);
         const desc = voltMatch[2].trim();
         batteryInfo = `${rawVolts}V (${desc})`;
-        if (desc.toUpperCase().includes('NOT PRESENT') || desc.toUpperCase().includes('0S') || parseFloat(rawVolts) < 5.0) {
+        // Trust measured voltage over Betaflight's cell-count hysteresis label, which can still say
+        // "0S battery - NOT PRESENT" immediately after LiPo plug-in even when voltage is >= 5.0V.
+        if (parseFloat(rawVolts) < 5.0) {
             batteryPresent = false;
         }
     }

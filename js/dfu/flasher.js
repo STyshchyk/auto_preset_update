@@ -14,10 +14,14 @@ import {
     showStep0BatteryModal
 } from '../ui/modal.js';
 import { readBatteryVoltage } from '../betaflight/msp.js';
+import { createCliStreams, readCliResponse } from '../betaflight/cli.js';
+import { resolvePresetProfile } from '../betaflight/presets.js';
 import { parseIntelHex } from './hexParser.js';
 import { STM32_DFU_FILTER, flashStm32Dfu } from './stm32dfu.js';
 
-export const BUNDLED_HEX_PATH = './firmware/bf_15_betaflight_4.5.1_STM32F7X2_SPEDIXF722.hex';
+export function getBundledHexPath() {
+    return resolvePresetProfile().hexPath;
+}
 
 async function findAuthorizedDfuDevice() {
     if (!navigator.usb) {
@@ -33,7 +37,7 @@ async function findAuthorizedDfuDevice() {
  * Reboots a connected Betaflight FC into DFU bootloader via CLI ('bl').
  */
 export async function rebootFcToDfu() {
-    const port = await resolveSelectedPort();
+    const port = await resolveSelectedPort(log);
     if (!port) {
         throw new Error('COM-порт FC не знайдено для переведення в DFU.');
     }
@@ -43,18 +47,30 @@ export async function rebootFcToDfu() {
     }
 
     log('[DFU] Переведення FC у режим DFU (CLI: bl)...');
-    const encoder = new TextEncoder();
-    const writer = port.writable.getWriter();
+    const { reader, writer } = createCliStreams(port);
     try {
-        await writer.write(encoder.encode('#\r\n'));
-        await delay(150);
-        await writer.write(encoder.encode('bl\r\n'));
-        await delay(150);
-    } finally {
-        writer.releaseLock();
-    }
+        await writer.write('#\r\n');
+        await delay(350);
+        let initEcho = await readCliResponse(reader, 800);
+        if (!initEcho.includes('#')) {
+            await writer.write('\r\n#\r\n');
+            await delay(350);
+            initEcho += await readCliResponse(reader, 800);
+        }
 
-    await closeSerialSession();
+        state.ignoreRebootEventsUntil = Date.now() + 5000;
+        try {
+            await writer.write('bl\r\n');
+            await delay(200);
+        } catch (_) {
+            // `bl` immediately drops USB VCP; ignore disconnect errors
+        }
+    } finally {
+        await closeSerialSession(port, reader, writer);
+        if (state.port === port) {
+            state.port = null;
+        }
+    }
 }
 
 async function acquireDfuDevice() {
@@ -67,7 +83,7 @@ async function acquireDfuDevice() {
     // Try rebooting FC from normal COM port into DFU
     try {
         await rebootFcToDfu();
-        const deadline = Date.now() + 3500;
+        const deadline = Date.now() + 5000;
         while (Date.now() < deadline) {
             await delay(250);
             dfuDevice = await findAuthorizedDfuDevice();
@@ -101,11 +117,12 @@ async function loadFirmwareHex(customHexText = null) {
         return parseIntelHex(customHexText);
     }
 
-    log(`[DFU] Завантаження прошивки: ${BUNDLED_HEX_PATH}`);
-    const resp = await fetch(BUNDLED_HEX_PATH);
+    const hexPath = getBundledHexPath();
+    log(`[DFU] Завантаження прошивки: ${hexPath}`);
+    const resp = await fetch(hexPath);
     if (!resp.ok) {
         throw new Error(
-            `Не знайдено файл прошивки ${BUNDLED_HEX_PATH} (HTTP ${resp.status}). Додайте .hex файл у папку firmware/.`
+            `Не знайдено файл прошивки ${hexPath} (HTTP ${resp.status}). Додайте .hex файл у папку firmware/.`
         );
     }
     const text = await resp.text();
@@ -208,6 +225,8 @@ export async function flashFcFirmware(options = {}) {
             if (!batteryOk) {
                 throw new Error('Продовження скасовано оператором (очікування підключення батареї).');
             }
+            // Allow Betaflight's VBAT ADC and battery state machine to settle before entering CLI.
+            await delay(1500);
         }
     } catch (err) {
         setStepStatus(0, 'fail');
