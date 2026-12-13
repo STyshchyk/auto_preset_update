@@ -8,7 +8,7 @@
 import { delay } from '../utils/bytes.js';
 import { state } from '../core/state.js';
 import { log, setLogDeviceId } from '../ui/log.js';
-import { flashBetaflightPreset } from '../betaflight/preset.js';
+import { comparePresetWithFc } from '../betaflight/preset.js';
 import { flashFcFirmware } from '../dfu/flasher.js';
 import { applyEscPreset } from '../blheli/preset.js';
 import { setProgressionStep, setProgressionBanner, resetProgression } from '../ui/progression.js';
@@ -54,48 +54,30 @@ export async function runFullDroneSequence() {
         const durDfu = ((performance.now() - tDfuStart) / 1000).toFixed(1);
         setProgressionStep(0, 'success', 'Прошивку FC записано та перевірено', durDfu);
 
-        // --- STEP 1: BETAFLIGHT FC PRESET FLASHING ---
-        const t0 = performance.now();
-        setProgressionStep(1, 'working', 'Підключення та зчитування UID...');
-        log('\n=== [АВТО-КОНВЕЄР] ЕТАП 1: ПРОШИВКА ПОЛЬОТНОГО КОНТРОЛЕРА ===');
+        // --- STEP 1: READ-ONLY FC VERIFICATION (UID & STANDARD PRESET CHECK) ---
+        const tVerifyStart = performance.now();
+        setProgressionStep(1, 'working', 'Зчитування UID та перевірка пресету...');
+        setProgressionBanner('working', 'Крок 1: Перевірка FC...', 'Зчитування UID та порівняння конфігурації з еталонним пресетом.');
+        log('\n=== [АВТО-КОНВЕЄР] ЕТАП 1: ПЕРЕВІРКА FC (UID ТА ПРЕСЕТ) ===');
 
-        let tFlashStart = performance.now();
+        const verifyResult = await comparePresetWithFc({ pipelineMode: true });
+        const durVerify = ((performance.now() - tVerifyStart) / 1000).toFixed(1);
 
-        // Execute Step 1 with onTelemetryReady callback
-        const flashResult = await flashBetaflightPreset((fcDetails) => {
-            const t1 = performance.now();
-            const durValidation = ((t1 - t0) / 1000).toFixed(1);
-            // As soon as board target, BTFL version, and device UID are identified:
-            if (fcDetails && fcDetails.deviceId) {
-                capturedDeviceId = fcDetails.deviceId;
-                setLogDeviceId(capturedDeviceId);
-            }
-            // Transition Step 1 to success and immediately activate Step 2 as working!
-            setProgressionStep(1, 'success', `Target: ${fcDetails.board} | UID: ${capturedDeviceId || 'OK'}`, durValidation);
-            tFlashStart = performance.now();
-            setProgressionStep(2, 'working', 'Заливання CLI команд пресету...');
-            setProgressionBanner('working', 'Заливання пресету FC...', 'Передача команд конфігурації у польотний контролер.');
-        });
-
-        const durFlash = ((performance.now() - tFlashStart) / 1000).toFixed(1);
-
-        const elDeviceId = document.getElementById('infoDeviceId');
-        if (elDeviceId && elDeviceId.textContent && elDeviceId.textContent !== '—') {
-            capturedDeviceId = elDeviceId.textContent.trim().toLowerCase();
-        }
-
-        // Verify if step 1 succeeded
-        const stepStatus1 = document.getElementById('stepStatus1');
-        if (stepStatus1 && stepStatus1.classList.contains('fail')) {
-            throw new Error('Помилка під час прошивки Betaflight (Крок 1 не пройдено).');
-        }
-
-        const isSkipped = flashResult && flashResult.skipped;
-        if (isSkipped) {
-            setProgressionStep(2, 'success', 'Вже прошитий (0% розбіжностей, пропущено)', durFlash);
+        if (verifyResult?.fcDetails?.deviceId) {
+            capturedDeviceId = verifyResult.fcDetails.deviceId;
+            setLogDeviceId(capturedDeviceId);
         } else {
-            // Пресет FC успішно записано та перевірено (Крок 1 пройшов)
-            setProgressionStep(2, 'success', 'Пресет FC успішно записано', durFlash);
+            const elDeviceId = document.getElementById('infoDeviceId');
+            if (elDeviceId && elDeviceId.textContent && elDeviceId.textContent !== '—') {
+                capturedDeviceId = elDeviceId.textContent.trim().toLowerCase();
+            }
+        }
+
+        if (!verifyResult || verifyResult.fcStateResult?.state !== 'ALREADY_FLASHED' || verifyResult.mismatchStats?.mismatchCount > 0) {
+            const mismatchPct = verifyResult?.mismatchStats?.mismatchPercent ?? '?';
+            const mismatchCnt = verifyResult?.mismatchStats?.mismatchCount ?? '?';
+            setProgressionStep(1, 'fail', `Розбіжність пресету (${mismatchPct}%)`, durVerify);
+            throw new Error(`Конфігурація FC не відповідає еталонному пресету (${mismatchCnt} розбіжностей). Прошивку ESC зупинено.`);
         }
 
         // --- BATTERY CHECK IN SIMPLIFIED MODE ---
@@ -105,18 +87,11 @@ export async function runFullDroneSequence() {
             throw new Error(`Силову батарею (LiPo) не підключено: ${state.lastFcDetails.batteryInfo}! Підключіть LiPo акумулятор перед прошивкою регуляторів ESC.`);
         }
 
-        const bannerDetails = isSkipped 
-            ? 'Пристрій вже прошитий. Переходимо до налаштування ESC...' 
-            : 'Очікування перезавантаження FC перед налаштуванням ESC...';
-        setProgressionBanner('working', 'Крок 1 успішно!', bannerDetails);
+        setProgressionStep(1, 'success', `Target: ${verifyResult.fcDetails.board} | UID: ${capturedDeviceId || 'OK'} (100%)`, durVerify);
+        setProgressionBanner('working', 'Крок 1 успішно!', 'Очікування готовності FC перед налаштуванням ESC...');
 
-        // --- STEP 2: REBOOT & 4-WAY HANDSHAKE WAIT ---
-        const tRebootStart = performance.now();
-        const waitTimeMs = isSkipped ? 2500 : 5000;
-        setProgressionStep(3, 'working', isSkipped ? 'Готовність FC (2.5 сек)...' : 'Перезавантаження FC (5 сек)...');
-        await delay(waitTimeMs);
-        const durReboot = ((performance.now() - tRebootStart) / 1000).toFixed(1);
-        setProgressionStep(3, 'success', 'FC готовий до 4-Way', durReboot);
+        // Brief post-CLI-exit stabilization delay before starting 4-Way ESC flash
+        await delay(2500);
 
         // --- STEP 3: BLHELI_32 ESC FLASHING ---
         const tEscStart = performance.now();
@@ -181,12 +156,13 @@ export async function runFullDroneSequence() {
 
         // Mark corresponding progression steps as failed
         const stepStatus0 = document.getElementById('stepStatus0');
-        const stepStatus1 = document.getElementById('stepStatus1');
+        const progStep1 = document.getElementById('progStep1');
         if (stepStatus0 && stepStatus0.classList.contains('fail')) {
             setProgressionStep(0, 'fail', 'Збій DFU');
-        } else if (stepStatus1 && stepStatus1.classList.contains('fail')) {
-            setProgressionStep(1, 'fail', 'Збій FC');
-            setProgressionStep(2, 'fail', 'Не записано');
+        } else if (progStep1 && (progStep1.classList.contains('working') || progStep1.classList.contains('fail'))) {
+            if (!progStep1.classList.contains('fail')) {
+                setProgressionStep(1, 'fail', 'Збій перевірки FC');
+            }
         } else {
             setProgressionStep(4, 'fail', 'Збій ESC (LiPo?)');
         }

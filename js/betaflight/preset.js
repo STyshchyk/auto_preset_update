@@ -386,8 +386,10 @@ export function skipToEsc() {
  * Expert Mode helper: Reads current FC status, telemetry, and diff all to compare with preset
  * without modifying or flashing anything. Updates left info panel telemetry and mismatch stats.
  */
-export async function comparePresetWithFc() {
+export async function comparePresetWithFc(options = {}) {
+    const isPipelineMode = Boolean(options && !(options instanceof Event) && options.pipelineMode);
     if (!('serial' in navigator)) {
+        if (isPipelineMode) throw new Error('Web Serial API не підтримується цим браузером.');
         showPopup('error', 'Помилка', 'Web Serial API не підтримується цим браузером.');
         return;
     }
@@ -396,7 +398,9 @@ export async function comparePresetWithFc() {
     const script = document.getElementById('presetInput').value.trim();
     if (btnCompare) btnCompare.disabled = true;
 
-    log('\n🔍 [ЕКСПЕРТ] Порівняння поточної конфігурації FC з пресетом (тільки читання)...');
+    log(isPipelineMode
+        ? '\n🔍 [АВТО-КОНВЕЄР] Перевірка поточної конфігурації FC з пресетом (тільки читання)...'
+        : '\n🔍 [ЕКСПЕРТ] Порівняння поточної конфігурації FC з пресетом (тільки читання)...');
     startOperationStep('FC_COMPARE_PRESET', 'Аналіз конфігурації та порівняння з пресетом');
     let reader = null, writer = null, textEncoder = null;
 
@@ -620,6 +624,7 @@ export async function comparePresetWithFc() {
         }
 
         showPopup(popupType, statusTitle, statusMsg, 4000);
+        return { fcDetails, fcStateResult, mismatchStats };
 
     } catch (err) {
         console.error(err);
@@ -627,6 +632,9 @@ export async function comparePresetWithFc() {
         await endOperationStep('FAILED', `Збій: ${err.message}`);
         await closeSerialSession(state.port, reader, writer, textEncoder);
         state.port = null;
+        if (isPipelineMode) {
+            throw err;
+        }
         showPopup('error', 'Збій порівняння', err.message);
     } finally {
         if (btnCompare) btnCompare.disabled = false;

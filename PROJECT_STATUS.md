@@ -53,7 +53,14 @@ The application operates as a clean, fully modular single-page application (`ind
 
 ---
 
-## 2. Latest Updates (2026-11-16)
+## 2. Latest Updates (2026-12-13)
+
+* **Auto Mode (Simplified Mode) Step 1 Elimination & Read-Only FC Verification (`js/core/pipeline.js`, `js/betaflight/preset.js`, `css/components.css`, `index.html`)**:
+  - Removed FC CLI preset flashing (Step 1) from `runFullDroneSequence()` since the preset is now integrated into the DFU firmware.
+  - Replaced it with read-only FC verification via `comparePresetWithFc({ pipelineMode: true })`, capturing `deviceId` (UID) for stats/IndexedDB and aborting the pipeline if the FC config does not match the standard preset (`ALREADY_FLASHED`).
+  - Hid `#cardStep1`, `#progStep2`, and `#progStep3` in `body.simplified-mode` and renumbered the Simplified Mode Progression Timeline to 4 stages (`0. DFU` → `1. Перевірка FC` → `2. ESC` → `3. Мотори`), while keeping Step 1 completely intact in Expert Mode.
+
+## 2. Previous Updates (2026-11-16)
 
 * **Cross-Platform Web Serial, Motor & UI Stability Hardening (`js/betaflight/cli.js`, `js/betaflight/preset.js`, `js/betaflight/backup.js`, `js/motors/test.js`, `js/core/serial.js`, `js/blheli/eeprom.js`, `js/blheli/protocol.js`, `js/core/db.js`, `js/ui/log.js`, `js/ui/modal.js`, `js/ui/progression.js`, `js/main.js`)**:
   - Replaced `TextEncoderStream`/`TextDecoderStream` + unawaited `pipeTo()` in `preset.js` and `backup.js` with `createCliStreams(port)` in `js/betaflight/cli.js` (direct `getReader()`/`getWriter()`), preventing permanent stream locks on macOS/Linux and non-reboot paths, and ensured `closeSerialSession()` runs in `flashBetaflightPreset()`'s `"device has been lost"` catch branch.

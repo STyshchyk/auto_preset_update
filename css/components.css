@@ -1315,6 +1315,12 @@ body.simplified-mode .step-card {
 }
 
 /* Ultra-compact Step 1 & Step 2 status bars */
+body.simplified-mode #cardStep1,
+body.simplified-mode #progStep2,
+body.simplified-mode #progStep3 {
+    display: none !important;
+}
+
 body.simplified-mode #cardStep1 .step-header {
     margin-bottom: 0;
     padding-bottom: 0;
