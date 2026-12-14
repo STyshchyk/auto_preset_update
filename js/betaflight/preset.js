@@ -58,7 +58,8 @@ async function fetchCliDiff(reader, writer, timeoutMs = 4000) {
     return diffContent;
 }
 
-export async function flashBetaflightPreset(onTelemetryReady = null, customPresetScript = null, sourceName = 'Пресет') {
+export async function flashBetaflightPreset(onTelemetryReady = null, customPresetScript = null, sourceName = 'Пресет', options = {}) {
+    const skipPreCheck = Boolean(options && options.skipPreCheck);
     if (!('serial' in navigator)) {
         setStepStatus(1, 'fail');
         showPopup('error', 'Помилка', 'Web Serial API не підтримується цим браузером.');
@@ -134,24 +135,34 @@ export async function flashBetaflightPreset(onTelemetryReady = null, customPrese
 
         log(`Виявлено плату: [${actualBoard || 'UNKNOWN'}], Очікуваний MCU: [${expectedMcu || 'ANY'}], Очікуваний BTFL: [${expectedFw || 'ANY'}]`);
 
-        // Аналіз польотника та розрахунок % неспівпадіння через diff all (до прошивки)
-        log('Аналіз поточної конфігурації польотника (diff all)...');
-        const diffContent = await fetchCliDiff(reader, writer, 4000);
-        log(`[Зчитування] Отримано ${diffContent.length} байт конфігурації FC.`);
-
         const fcDetails = parseFcDetails(verText, statusText + '\n' + mcuIdText);
         state.lastFcDetails = fcDetails;
         if (fcDetails.deviceId) {
             setLogDeviceId(fcDetails.deviceId);
         }
 
-        const cleanPresetScript = (document.getElementById('cleanPresetInput')?.value || '').trim();
-        const fcStateResult = detectFcState(diffContent, script, cleanPresetScript);
-        const mismatchStats = fcStateResult.targetMismatch;
-        updateInfoPanel(fcDetails, mismatchStats, { expectedBoard, expectedMcu, expectedFw });
-        log(`[Інфо] Плата: ${fcDetails.board}, Прошивка: ${fcDetails.firmware}, Дата: ${fcDetails.buildDate}`);
-        log(`[Аналіз пресету (до запису)] Неспівпадіння: ${mismatchStats.mismatchPercent}% (${mismatchStats.mismatchCount}/${mismatchStats.totalPresetVars} змінних)`);
-        log(`[Розпізнавання стану] Стан FC: [${fcStateResult.state}] (Розбіжність із цільовим: ${mismatchStats.mismatchPercent}%, із чистим: ${fcStateResult.cleanMismatch.mismatchPercent}%)`);
+        let diffContent = '';
+        let fcStateResult = null;
+        let mismatchStats = null;
+
+        if (!skipPreCheck) {
+            // Аналіз польотника та розрахунок % неспівпадіння через diff all (до прошивки)
+            log('Аналіз поточної конфігурації польотника (diff all)...');
+            diffContent = await fetchCliDiff(reader, writer, 4000);
+            log(`[Зчитування] Отримано ${diffContent.length} байт конфігурації FC.`);
+
+            const cleanPresetScript = (document.getElementById('cleanPresetInput')?.value || '').trim();
+            fcStateResult = detectFcState(diffContent, script, cleanPresetScript);
+            mismatchStats = fcStateResult.targetMismatch;
+            updateInfoPanel(fcDetails, mismatchStats, { expectedBoard, expectedMcu, expectedFw });
+            log(`[Інфо] Плата: ${fcDetails.board}, Прошивка: ${fcDetails.firmware}, Дата: ${fcDetails.buildDate}`);
+            log(`[Аналіз пресету (до запису)] Неспівпадіння: ${mismatchStats.mismatchPercent}% (${mismatchStats.mismatchCount}/${mismatchStats.totalPresetVars} змінних)`);
+            log(`[Розпізнавання стану] Стан FC: [${fcStateResult.state}] (Розбіжність із цільовим: ${mismatchStats.mismatchPercent}%, із чистим: ${fcStateResult.cleanMismatch.mismatchPercent}%)`);
+        } else {
+            updateInfoPanel(fcDetails, null, { expectedBoard, expectedMcu, expectedFw });
+            log(`[Інфо] Плата: ${fcDetails.board}, Прошивка: ${fcDetails.firmware}, Дата: ${fcDetails.buildDate}`);
+            log('[Авто-конвеєр] Попередню перевірку пресету пропущено (щойно виконано DFU). Запуск запису пресету...');
+        }
 
         if (typeof onTelemetryReady === 'function') {
             try { onTelemetryReady(fcDetails); } catch (_) {}
@@ -178,7 +189,7 @@ export async function flashBetaflightPreset(onTelemetryReady = null, customPrese
         }
 
         // --- 3-СТАНОВА ПЕРЕВІРКА СТАНУ ПРОШИВКИ ---
-        if (fcStateResult.state === 'ALREADY_FLASHED') {
+        if (!skipPreCheck && fcStateResult && fcStateResult.state === 'ALREADY_FLASHED') {
             log('🎯 [ВЖЕ ПРОШИТО] 0% розбіжностей із цільовим пресетом! Конфігурація польотника повністю відповідає зразку.');
             log('Пропуск повторного запису команд у пам\'ять контролера.');
 
@@ -213,7 +224,7 @@ export async function flashBetaflightPreset(onTelemetryReady = null, customPrese
             });
 
             return { skipped: true, fcDetails, mismatchStats, state: 'ALREADY_FLASHED' };
-        } else if (fcStateResult.state === 'NEW_HARDWARE') {
+        } else if (!skipPreCheck && fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
             log('⚠️ [НОВЕ ОБЛАДНАННЯ] Контролер не є чистим за замовчуванням і містить відмінний пресет!');
             if (fcDetails.deviceId) {
                 recordNewHardwareMcu(fcDetails.deviceId);
@@ -249,7 +260,7 @@ export async function flashBetaflightPreset(onTelemetryReady = null, customPrese
                 `Польотний контролер (MCU: ${fcDetails.deviceId || '—'}) містить сторонню або модифіковану конфігурацію. Обидва дампи (diff all та dump all) автоматично збережено в IndexedDB перед прошивкою.`,
                 5000
             );
-        } else {
+        } else if (!skipPreCheck) {
             // fcStateResult.state === 'CLEAN'
             log('🧼 [ЧИСТИЙ КОНТРОЛЕР] Виявлено заводську еталонну конфігурацію. Запуск запису пресету...');
             setFcStateBadge('CLEAN'); // бейдж з'явиться лише в режимі експерта
@@ -386,10 +397,8 @@ export function skipToEsc() {
  * Expert Mode helper: Reads current FC status, telemetry, and diff all to compare with preset
  * without modifying or flashing anything. Updates left info panel telemetry and mismatch stats.
  */
-export async function comparePresetWithFc(options = {}) {
-    const isPipelineMode = Boolean(options && !(options instanceof Event) && options.pipelineMode);
+export async function comparePresetWithFc() {
     if (!('serial' in navigator)) {
-        if (isPipelineMode) throw new Error('Web Serial API не підтримується цим браузером.');
         showPopup('error', 'Помилка', 'Web Serial API не підтримується цим браузером.');
         return;
     }
@@ -398,9 +407,7 @@ export async function comparePresetWithFc(options = {}) {
     const script = document.getElementById('presetInput').value.trim();
     if (btnCompare) btnCompare.disabled = true;
 
-    log(isPipelineMode
-        ? '\n🔍 [АВТО-КОНВЕЄР] Перевірка поточної конфігурації FC з пресетом (тільки читання)...'
-        : '\n🔍 [ЕКСПЕРТ] Порівняння поточної конфігурації FC з пресетом (тільки читання)...');
+    log('\n🔍 [ЕКСПЕРТ] Порівняння поточної конфігурації FC з пресетом (тільки читання)...');
     startOperationStep('FC_COMPARE_PRESET', 'Аналіз конфігурації та порівняння з пресетом');
     let reader = null, writer = null, textEncoder = null;
 
@@ -480,7 +487,7 @@ export async function comparePresetWithFc(options = {}) {
         if (fcStateResult.state === 'ALREADY_FLASHED') {
             setFcStateBadge('ALREADY_FLASHED');
             log('✅ [100% ЗБІГ] Польотник уже повністю налаштований за цим пресетом (0 розбіжностей)!');
-        } else if (fcStateResult.state === 'NEW_HARDWARE') {
+        } else if (!skipPreCheck && fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
             if (fcDetails.deviceId) {
                 recordNewHardwareMcu(fcDetails.deviceId);
 
@@ -606,7 +613,7 @@ export async function comparePresetWithFc(options = {}) {
                 statusTitle = 'Пресет 100% співпадає!';
                 statusMsg = 'Польотний контролер уже має 100% параметрів цього пресету (0 розбіжностей).';
             }
-        } else if (fcStateResult.state === 'NEW_HARDWARE') {
+        } else if (!skipPreCheck && fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
             popupType = 'warning';
             statusTitle = '⚠️ Нове обладнання виявлено!';
             statusMsg = `Конфігурація FC (MCU: ${fcDetails.deviceId || '—'}) відрізняється як від чистого контролера, так і від робочого пресету (${mismatchStats.mismatchCount} розбіжностей). MCU ID збережено в локальній пам'яті.`;
@@ -624,7 +631,6 @@ export async function comparePresetWithFc(options = {}) {
         }
 
         showPopup(popupType, statusTitle, statusMsg, 4000);
-        return { fcDetails, fcStateResult, mismatchStats };
 
     } catch (err) {
         console.error(err);
@@ -632,9 +638,6 @@ export async function comparePresetWithFc(options = {}) {
         await endOperationStep('FAILED', `Збій: ${err.message}`);
         await closeSerialSession(state.port, reader, writer, textEncoder);
         state.port = null;
-        if (isPipelineMode) {
-            throw err;
-        }
         showPopup('error', 'Збій порівняння', err.message);
     } finally {
         if (btnCompare) btnCompare.disabled = false;

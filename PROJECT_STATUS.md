@@ -53,12 +53,11 @@ The application operates as a clean, fully modular single-page application (`ind
 
 ---
 
-## 2. Latest Updates (2026-12-13)
+## 2. Latest Updates (2026-12-14)
 
-* **Auto Mode (Simplified Mode) Step 1 Elimination & Read-Only FC Verification (`js/core/pipeline.js`, `js/betaflight/preset.js`, `css/components.css`, `index.html`)**:
-  - Removed FC CLI preset flashing (Step 1) from `runFullDroneSequence()` since the preset is now integrated into the DFU firmware.
-  - Replaced it with read-only FC verification via `comparePresetWithFc({ pipelineMode: true })`, capturing `deviceId` (UID) for stats/IndexedDB and aborting the pipeline if the FC config does not match the standard preset (`ALREADY_FLASHED`).
-  - Hid `#cardStep1`, `#progStep2`, and `#progStep3` in `body.simplified-mode` and renumbered the Simplified Mode Progression Timeline to 4 stages (`0. DFU` → `1. Перевірка FC` → `2. ESC` → `3. Мотори`), while keeping Step 1 completely intact in Expert Mode.
+* **Auto Mode (Simplified Mode) Step 1 FC CLI Preset Flashing Restored (`js/core/pipeline.js`, `js/betaflight/preset.js`, `css/components.css`, `index.html`)**:
+  - Restored FC CLI preset flashing (Step 1) in `runFullDroneSequence()` via `flashBetaflightPreset()`, replacing the read-only `comparePresetWithFc({ pipelineMode: true })` check.
+  - Restored `#cardStep1`, `#progStep2`, `#progStep3` visibility and the 5-step Simplified Mode Progression Timeline (`0. DFU` → `1. Підключення & Валідація FC` → `2. Запис пресету FC` → `3. Перезавантаження FC` → `4. Налаштування 4-х ESC` → `5. Налаштування моторів`).
 
 ## 2. Previous Updates (2026-11-16)
 
