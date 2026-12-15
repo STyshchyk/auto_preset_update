@@ -5,24 +5,19 @@
  * Updates Progression UI and Daily/All-Time statistics by Unique Device ID.
  */
 
-import { delay } from '../utils/bytes.js';
 import { state } from '../core/state.js';
 import { log, setLogDeviceId } from '../ui/log.js';
 import { flashBetaflightPreset } from '../betaflight/preset.js';
 import { flashFcFirmware } from '../dfu/flasher.js';
-import { applyEscPreset } from '../blheli/preset.js';
 import { setProgressionStep, setProgressionBanner, resetProgression } from '../ui/progression.js';
 import { recordDeviceResult } from '../utils/stats.js';
-import { motorState, setStep2Finished, spinAllMotors, setMotorCountdownOverlay } from '../motors/test.js';
+import { showPopup } from '../ui/modal.js';
 
 export async function runFullDroneSequence() {
     const btnRun = document.getElementById('btnRunSimplified');
     if (btnRun) btnRun.disabled = true;
     state.isPipelineRunning = true;
 
-    setMotorCountdownOverlay(false);
-    state.escDirections = ['normal', 'normal', 'normal', 'normal'];
-    setStep2Finished(false);
     resetProgression();
     setProgressionBanner('working', 'Запуск автоматичної прошивки...', 'Ініціалізація зв\'язку з польотним контролером.');
 
@@ -37,7 +32,7 @@ export async function runFullDroneSequence() {
 
         await flashFcFirmware({
             requireNoBatteryConfirm: false,
-            requirePostBatteryConnect: true,
+            requirePostBatteryConnect: false,
             onProgress: (info) => {
                 if (info.phase === 'erase') {
                     setProgressionStep(0, 'working', 'Очищення пам\'яті (Full Chip Erase)...');
@@ -98,84 +93,26 @@ export async function runFullDroneSequence() {
             setProgressionStep(2, 'success', 'Пресет FC успішно записано', durFlash);
         }
 
-        // --- BATTERY CHECK IN SIMPLIFIED MODE ---
-        // Betaflight 'status' detects battery presence. In simplified mode, ESC cannot be flashed without LiPo!
-        if (state.lastFcDetails && state.lastFcDetails.batteryPresent === false) {
-            log(`[УВАГА] Батарею не виявлено: ${state.lastFcDetails.batteryInfo}`);
-            throw new Error(`Силову батарею (LiPo) не підключено: ${state.lastFcDetails.batteryInfo}! Підключіть LiPo акумулятор перед прошивкою регуляторів ESC.`);
-        }
-
-        const bannerDetails = isSkipped 
-            ? 'Пристрій вже прошитий. Переходимо до налаштування ESC...' 
-            : 'Очікування перезавантаження FC перед налаштуванням ESC...';
-        setProgressionBanner('working', 'Крок 1 успішно!', bannerDetails);
-
-        // --- STEP 2: REBOOT & 4-WAY HANDSHAKE WAIT ---
-        const tRebootStart = performance.now();
-        const waitTimeMs = isSkipped ? 2500 : 5000;
-        setProgressionStep(3, 'working', isSkipped ? 'Готовність FC (2.5 сек)...' : 'Перезавантаження FC (5 сек)...');
-        await delay(waitTimeMs);
-        const durReboot = ((performance.now() - tRebootStart) / 1000).toFixed(1);
-        setProgressionStep(3, 'success', 'FC готовий до 4-Way', durReboot);
-
-        // --- STEP 3: BLHELI_32 ESC FLASHING ---
-        const tEscStart = performance.now();
-        setProgressionStep(4, 'working', 'Запис пресету 4-х ESC (LiPo 4S-6S)...');
-        log('\n=== [АВТО-КОНВЕЄР] ЕТАП 2: КОНФІГУРАЦІЯ 4-Х ESC ===');
-
-        await applyEscPreset();
-        const durEsc = ((performance.now() - tEscStart) / 1000).toFixed(1);
-
-        const stepStatus2 = document.getElementById('stepStatus2');
-        if (stepStatus2 && stepStatus2.classList.contains('fail')) {
-            throw new Error('Помилка під час налаштування ESC (Крок 2 не пройдено). Перевірте живлення LiPo!');
-        }
-
-        setProgressionStep(4, 'success', '4 ESC: Заливка ➔ Перевірка ➔ Статус OK', durEsc);
-
-        // --- STEP 4: TRANSITION TO MOTOR DIRECTION TESTING (STEP 3 IN UI / STAGE 5 IN PROGRESSION) ---
-        setStep2Finished(true, capturedDeviceId);
-        const totalWaitMs = 8000;
-        const waitSecInt = (totalWaitMs / 1000).toFixed(0);
-        const waitSecFixed = (totalWaitMs / 1000).toFixed(1);
-
-        setProgressionStep(5, 'working', `Перезавантаження ESC та готовність (${waitSecInt} сек)...`);
-        setProgressionBanner('working', 'Крок 3: Підготовка моторів...', `Перезавантаження ESC після запису. Мотори запустяться за ${waitSecInt} секунд.`);
-
-        // Show countdown spinner overlay over drone diagram
-        setMotorCountdownOverlay(true, `${waitSecFixed}s`);
-        log(`\n[КРОК 3] Очікування ${waitSecFixed} секунд для стабілізації ESC після перезавантаження...`);
-
-        // Countdown ticker (100ms updates)
-        const countdownStart = performance.now();
-        while (performance.now() - countdownStart < totalWaitMs) {
-            const remaining = Math.max(0, (totalWaitMs - (performance.now() - countdownStart)) / 1000).toFixed(1);
-            setMotorCountdownOverlay(true, `${remaining}s`);
-            await delay(100);
-        }
-
-        // Fade out overlay
-        setMotorCountdownOverlay(false);
-        setProgressionStep(5, 'working', 'Автоматичний запуск моторів...');
-        setProgressionBanner('working', 'Крок 3: Перевірка моторів', 'Мотори запущено. Перевірте обертання та натисніть «Завершити налаштування».');
-
-        // Automatically start all motors on safe idle speed
-        motorState.isBusy = true;
-        try {
-            await delay(150); // Minor stabilization delay
-            await spinAllMotors();
-        } catch (spinErr) {
-            motorState.isBusy = false;
-            console.warn('Auto-spin warning:', spinErr);
-            log(`Попередження автозапуску моторів: ${spinErr.message}`, 'warning');
-            setProgressionBanner('fail', 'Помилка автозапуску моторів', spinErr.message || 'Не вдалося запустити мотори.');
-        }
-
-        log(`\n👉 [АВТО-КОНВЕЄР] ЕТАП 2 ЗАВЕРШЕНО. МОТОРИ ЗАПУЩЕНО АВТОМАТИЧНО. ПЕРЕВІРТЕ ОБЕРТАННЯ ТА НАТИСНІТЬ «🏁 Завершити налаштування».`);
+        recordDeviceResult(capturedDeviceId, true);
+        setProgressionBanner(
+            'success',
+            'ПРОШИВКУ ЗАВЕРШЕНО!',
+            isSkipped
+                ? 'Пресет FC вже актуальний (0% розбіжностей). Можна відключати дрон.'
+                : 'Прошивку та пресет FC успішно записано і перевірено. Можна відключати дрон.'
+        );
+        log('\n✅ [АВТО-КОНВЕЄР] ПРОШИВКУ ТА ПРЕСЕТ FC УСПІШНО ЗАВЕРШЕНО.');
+        showPopup(
+            'success',
+            '✅ Готово!',
+            'Прошивку та пресет FC успішно записано та перевірено.',
+            1000,
+            null,
+            { allowInSimplified: true }
+        );
 
     } catch (err) {
         console.error('[Pipeline Error]:', err);
-        setMotorCountdownOverlay(false);
         const errMsg = err.message || 'Невідома помилка під час прошивки.';
         setProgressionBanner('fail', 'ЗБІЙ ПРОШИВКИ ДРОНА', errMsg);
 
@@ -188,7 +125,7 @@ export async function runFullDroneSequence() {
             setProgressionStep(1, 'fail', 'Збій FC');
             setProgressionStep(2, 'fail', 'Не записано');
         } else {
-            setProgressionStep(4, 'fail', 'Збій ESC (LiPo?)');
+            setProgressionStep(2, 'fail', 'Збій FC');
         }
 
         // Record failure
@@ -196,6 +133,6 @@ export async function runFullDroneSequence() {
         log(`\n❌ [АВТО-КОНВЕЄР] ПОМИЛКА: ${errMsg}`);
     } finally {
         state.isPipelineRunning = false;
-        if (btnRun && !motorState.step2Finished) btnRun.disabled = false;
+        if (btnRun) btnRun.disabled = false;
     }
 }

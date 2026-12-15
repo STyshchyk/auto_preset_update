@@ -1251,6 +1251,15 @@ body.simplified-mode .expert-only {
     display: none !important;
 }
 
+body.simplified-mode #cardStep2,
+body.simplified-mode #cardStep3,
+body.simplified-mode #infoCardEsc,
+body.simplified-mode #progStep3,
+body.simplified-mode #progStep4,
+body.simplified-mode #progStep5 {
+    display: none !important;
+}
+
 body.simplified-mode .safety-box {
     display: none !important;
 }

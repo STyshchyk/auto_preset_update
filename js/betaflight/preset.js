@@ -487,7 +487,7 @@ export async function comparePresetWithFc() {
         if (fcStateResult.state === 'ALREADY_FLASHED') {
             setFcStateBadge('ALREADY_FLASHED');
             log('✅ [100% ЗБІГ] Польотник уже повністю налаштований за цим пресетом (0 розбіжностей)!');
-        } else if (!skipPreCheck && fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
+        } else if (fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
             if (fcDetails.deviceId) {
                 recordNewHardwareMcu(fcDetails.deviceId);
 
@@ -613,7 +613,7 @@ export async function comparePresetWithFc() {
                 statusTitle = 'Пресет 100% співпадає!';
                 statusMsg = 'Польотний контролер уже має 100% параметрів цього пресету (0 розбіжностей).';
             }
-        } else if (!skipPreCheck && fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
+        } else if (fcStateResult && fcStateResult.state === 'NEW_HARDWARE') {
             popupType = 'warning';
             statusTitle = '⚠️ Нове обладнання виявлено!';
             statusMsg = `Конфігурація FC (MCU: ${fcDetails.deviceId || '—'}) відрізняється як від чистого контролера, так і від робочого пресету (${mismatchStats.mismatchCount} розбіжностей). MCU ID збережено в локальній пам'яті.`;

@@ -53,7 +53,14 @@ The application operates as a clean, fully modular single-page application (`ind
 
 ---
 
-## 2. Latest Updates (2026-12-14)
+## 2. Latest Updates (2026-12-15)
+
+* **UAT-Only Simplified Mode Truncation (FC DFU + Preset Flash Only) (`js/core/pipeline.js`, `css/components.css`)**:
+  - Truncated `runFullDroneSequence()` to WebUSB DFU firmware flash (`requirePostBatteryConnect: false`, USB-only) followed by Betaflight CLI preset flash & post-flash verification, recording success in stats and showing the 1s auto-closing completion popup.
+  - Removed LiPo battery prompts/checks, 4-Way ESC setup (`applyEscPreset`), and Step 3 motor testing (`spinAllMotors`) from Automated (Simplified) Mode.
+  - Hidden `#cardStep2`, `#cardStep3`, `#infoCardEsc`, and `#progStep3`–`#progStep5` in `body.simplified-mode` while preserving all ESC and motor features in Expert Mode.
+
+## 2. Previous Updates (2026-12-14)
 
 * **Auto Mode (Simplified Mode) Step 1 FC CLI Preset Flashing Restored (`js/core/pipeline.js`, `js/betaflight/preset.js`, `css/components.css`, `index.html`)**:
   - Restored FC CLI preset flashing (Step 1) in `runFullDroneSequence()` via `flashBetaflightPreset()`, replacing the read-only `comparePresetWithFc({ pipelineMode: true })` check.
