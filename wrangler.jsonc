@@ -8,5 +8,17 @@
   "routes": [
     { "pattern": "bf15.t-system.men", "custom_domain": true },
     { "pattern": "bf13.t-system.men", "custom_domain": true }
-  ]
+  ],
+  "env": {
+    "uat": {
+      "name": "drone-setup-station-uat",
+      "assets": {
+        "directory": "."
+      },
+      "routes": [
+        { "pattern": "bf15-short.t-system.men", "custom_domain": true },
+        { "pattern": "bf13-short.t-system.men", "custom_domain": true }
+      ]
+    }
+  }
 }
