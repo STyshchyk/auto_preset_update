@@ -39,8 +39,8 @@ export function resolvePresetProfile(
     if (param === 'bf15') return PRESET_PROFILES.bf15;
 
     const host = (hostname || '').toLowerCase();
-    if (host.startsWith('bf13.') || host === 'bf13') return PRESET_PROFILES.bf13;
-    if (host.startsWith('bf15.') || host === 'bf15') return PRESET_PROFILES.bf15;
+    if (/^bf13([.-]|$)/.test(host)) return PRESET_PROFILES.bf13;
+    if (/^bf15([.-]|$)/.test(host)) return PRESET_PROFILES.bf15;
 
     return PRESET_PROFILES.bf15;
 }
