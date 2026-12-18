@@ -80,6 +80,17 @@
     border-color: rgba(251, 146, 60, 0.5);
 }
 
+.preset-power-badge {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    user-select: none;
+    color: #fde047;
+    background: rgba(234, 179, 8, 0.15);
+    border-color: rgba(250, 204, 21, 0.5);
+}
+
 .step-status {
     display: inline-flex;
     align-items: center;
