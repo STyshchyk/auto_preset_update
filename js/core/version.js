@@ -2,7 +2,7 @@
  * Drone Setup Station - Version & Build Information
  * Automatically updated on deployment.
  */
-export const APP_VERSION = 'v1.0.5';
+export const APP_VERSION = 'v1.0.6';
 export const APP_BUILD_DATE = '2026-12-18';
 
 export function initVersionBadge() {
